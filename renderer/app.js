@@ -493,6 +493,9 @@ for (const id of PROVIDER_IDS) {
 
 document.getElementById('rateButton').addEventListener('click', () => document.getElementById('ratePanel').showModal());
 
+const isNonMac = Boolean(window.netlifyWidget.platform && window.netlifyWidget.platform !== 'darwin');
+const defaultLocalSyncLabel = isNonMac ? '本机 CLI 同步' : '从本机 App 同步';
+
 elements.localSyncButton.addEventListener('click', async () => {
   const label = elements.localSyncButton.querySelector('span');
   elements.localSyncButton.disabled = true;
@@ -500,7 +503,7 @@ elements.localSyncButton.addEventListener('click', async () => {
   try {
     await window.netlifyWidget.localSync();
   } finally {
-    label.textContent = '从本机 App 同步';
+    label.textContent = defaultLocalSyncLabel;
     elements.localSyncButton.disabled = false;
   }
 });
@@ -556,3 +559,18 @@ window.netlifyWidget.onMaximizedChanged(renderMaximized);
 window.netlifyWidget.isMaximized().then((maximized) => {
   if (maximizeButton.dataset.maximized === undefined) renderMaximized(maximized);
 });
+
+if (isNonMac) {
+  const isWin = window.netlifyWidget.platform === 'win32';
+  document.getElementById('showTrayTitle').textContent = '系统托盘精简模式';
+  document.getElementById('showTrayDesc').textContent = '点击系统托盘图标查看五个平台的额度，可隐藏主窗口';
+  document.getElementById('openAtLoginDesc').textContent = isWin ? '登录 Windows 后自动运行' : '登录系统后自动运行';
+  elements.localSyncButton.title = '手动读取本机 Codex CLI 或 Antigravity CLI 额度';
+  elements.localSyncButton.querySelector('span').textContent = defaultLocalSyncLabel;
+  const closeWindowButton = document.getElementById('closeWindowButton');
+  closeWindowButton.hidden = false;
+  closeWindowButton.addEventListener('click', () => {
+    if (settings?.showTray !== false) window.netlifyWidget.hide();
+    else window.netlifyWidget.quit();
+  });
+}

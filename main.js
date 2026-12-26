@@ -29,6 +29,18 @@ const { parseCodexPage, combineDoubaoTabs, parseDoubaoPage, tryParseDeepSeekPage
 const { execFile } = require('node:child_process');
 const { promisify } = require('node:util');
 const execFileAsync = promisify(execFile);
+const IS_MAC = process.platform === 'darwin';
+const IS_WIN = process.platform === 'win32';
+const APP_ID = 'com.huanghao.netlify-credits-widget';
+if (IS_WIN && typeof app.setAppUserModelId === 'function') {
+  app.setAppUserModelId(APP_ID);
+}
+
+function windowIconOptions() {
+  if (IS_MAC) return {};
+  const iconFile = path.join(__dirname, 'assets', IS_WIN ? 'icon.ico' : 'icon.png');
+  return fs.existsSync(iconFile) ? { icon: iconFile } : {};
+}
 
 // The app was renamed from "Netlify Credits" to "AI 额度监控"; move the old
 // userData directory over so the existing login sessions survive the rename.
@@ -60,8 +72,21 @@ const independentReaders = new Set(['codex', 'antigravity']);
 const readAntigravity = () => readAntigravityLimits(app.getPath('userData'));
 
 async function openAntigravity() {
-  const failure = await shell.openPath('/Applications/Antigravity.app');
-  if (failure) await shell.openExternal('https://antigravity.google/');
+  if (IS_MAC) {
+    const failure = await shell.openPath('/Applications/Antigravity.app');
+    if (!failure) return;
+  } else if (IS_WIN) {
+    const candidates = [
+      process.env.LOCALAPPDATA && path.join(process.env.LOCALAPPDATA, 'Programs', 'Antigravity', 'Antigravity.exe'),
+      process.env.ProgramFiles && path.join(process.env.ProgramFiles, 'Antigravity', 'Antigravity.exe'),
+    ].filter(Boolean);
+    const exe = candidates.find(file => fs.existsSync(file));
+    if (exe) {
+      const failure = await shell.openPath(exe);
+      if (!failure) return;
+    }
+  }
+  await shell.openExternal('https://antigravity.google/');
 }
 
 const DEFAULT_SETTINGS = Object.freeze({
@@ -258,6 +283,7 @@ function createWidgetWindow() {
     hasShadow: false,
     alwaysOnTop: settings.alwaysOnTop,
     title: 'AI 额度监控',
+    ...windowIconOptions(),
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
       contextIsolation: true,
@@ -275,7 +301,9 @@ function createWidgetWindow() {
   }
 
   widgetWindow = new BrowserWindow(windowOptions);
-  widgetWindow.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
+  if (IS_MAC) {
+    widgetWindow.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
+  }
   widgetWindow.setAlwaysOnTop(settings.alwaysOnTop, 'floating');
   widgetWindow.once('ready-to-show', () => widgetWindow.show());
   // Chromium may otherwise keep the previous packaged HTML after an in-place
@@ -366,8 +394,9 @@ function createLoginWindow(id) {
     minHeight: 600,
     show: true,
     center: true,
-    title: `连接 ${PROVIDERS[id].name} — Netlify Credits`,
+    title: `连接 ${PROVIDERS[id].name} — AI 额度监控`,
     autoHideMenuBar: true,
+    ...windowIconOptions(),
     webPreferences: {
       partition: SESSION_PARTITION,
       contextIsolation: true,
@@ -951,9 +980,13 @@ async function readFromLocalApp(id) {
   if (id === 'codex') {
     try {
       return await readCodexLimits();
-    } catch {
-      // The user explicitly chose local sync; the visible app is its fallback.
+    } catch (codexError) {
+      if (!IS_MAC) throw codexError;
+      // On macOS, fall back to reading the visible desktop ChatGPT app window.
     }
+  }
+  if (!IS_MAC) {
+    throw new Error('Windows 版请直接点击卡片下方的“点击登录”通过内置网页自动同步；Codex 与 Antigravity 支持读取本机 CLI 接口。');
   }
   if (!systemPreferences.isTrustedAccessibilityClient(true)) {
     throw new Error('手动读取应用窗口需要辅助功能权限。请在“系统设置 → 隐私与安全性 → 辅助功能”中允许“AI 额度监控”，重启后再试。');
@@ -981,16 +1014,27 @@ async function syncFromLocalApp() {
   let providerId = null;
   let failure;
   try {
+    const dialogConfig = IS_MAC
+      ? {
+          detail: 'Antigravity 和 Codex 优先读取本机额度接口。读取应用窗口时会切换到对应 App，并需要 macOS 辅助功能权限。',
+          buttons: ['ChatGPT / Codex', '豆包', 'DeepSeek Harness', 'Antigravity', '取消'],
+          providers: ['codex', 'doubao', 'deepseek', 'antigravity'],
+        }
+      : {
+          detail: '在 Windows 上可直接读取本机安装的 Codex CLI 或 Antigravity CLI 额度接口（豆包、DeepSeek 与 Netlify 请直接点击对应卡片完成网页登录自动同步）。',
+          buttons: ['ChatGPT / Codex (CLI)', 'Antigravity (CLI)', '取消'],
+          providers: ['codex', 'antigravity'],
+        };
     const choice = await dialog.showMessageBox(widgetWindow, {
       type: 'info',
-      title: '从本机 App 同步',
-      message: '选择要读取的应用',
-      detail: 'Antigravity 和 Codex 优先读取本机额度接口。读取应用窗口时会切换到对应 App，并需要 macOS 辅助功能权限。',
-      buttons: ['ChatGPT / Codex', '豆包', 'DeepSeek Harness', 'Antigravity', '取消'],
+      title: '从本机接口同步',
+      message: '选择要读取的本机服务',
+      detail: dialogConfig.detail,
+      buttons: dialogConfig.buttons,
       defaultId: 0,
-      cancelId: 4,
+      cancelId: dialogConfig.buttons.length - 1,
     });
-    providerId = ['codex', 'doubao', 'deepseek', 'antigravity'][choice.response] || null;
+    providerId = dialogConfig.providers[choice.response] || null;
     if (!providerId) return;
     localSyncInFlight = true;
     choosingLocalApp = false;
@@ -1179,7 +1223,11 @@ if (!hasSingleInstanceLock) {
     else if (app.isReady()) createWidgetWindow();
   });
   app.on('window-all-closed', () => {
-    // Keep monitoring on macOS; clicking the Dock icon restores the widget.
+    // On macOS, clicking the Dock icon restores the widget. On Windows/Linux,
+    // keep running only when the system tray icon is enabled so the user can reopen it.
+    if (!IS_MAC && !(settings.showTray && monitorTray)) {
+      app.quit();
+    }
   });
   app.on('before-quit', () => {
     quitting = true;

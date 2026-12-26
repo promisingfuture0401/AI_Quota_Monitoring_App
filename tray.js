@@ -1,12 +1,17 @@
 'use strict';
 
 const { Tray, Menu, nativeImage, app } = require('electron');
+const fs = require('node:fs');
+const os = require('node:os');
 const path = require('node:path');
 const { displayQuotaValue, quotaPercent } = require('./renderer/quota-format');
 
 function createMonitorTray(states, show, refresh, getWindow) {
-  const icon = nativeImage.createFromPath(path.join(__dirname, 'renderer/icons/quota-monitor.png'));
-  const tray = new Tray(icon.resize({ width: 18, height: 18 }));
+  const icoPath = path.join(__dirname, 'assets/icon.ico');
+  const trayIcon = os.platform() === 'win32' && fs.existsSync(icoPath)
+    ? nativeImage.createFromPath(icoPath)
+    : nativeImage.createFromPath(path.join(__dirname, 'renderer/icons/quota-monitor.png')).resize({ width: 18, height: 18 });
+  const tray = new Tray(trayIcon);
   tray.setToolTip('AI 额度监控');
   const pct = quotaPercent;
   const item = (id, label) => {
@@ -46,6 +51,7 @@ function createMonitorTray(states, show, refresh, getWindow) {
   }
   tray.on('click', openMenu);
   tray.on('right-click', openMenu);
+  tray.on('double-click', show);
   return tray;
 }
 

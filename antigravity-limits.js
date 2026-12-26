@@ -43,14 +43,62 @@ function parseAntigravityUsage(payload) {
   return { source: 'antigravity-cli', groups };
 }
 
-async function readAntigravityLimits(userData) {
-  const binary = [path.join(userData, 'bin', 'agy'), path.join(homedir(), '.local/bin/agy'),
-    '/opt/homebrew/bin/agy', '/usr/local/bin/agy'].find(existsSync);
-  if (!binary) throw new Error('请安装支持 agy usage 的 Antigravity CLI。');
+function resolveAntigravityCommand(userData, {
+  platform = process.platform,
+  env = process.env,
+  home = homedir(),
+  exists = existsSync,
+} = {}) {
+  const isWin = platform === 'win32';
+  const p = isWin ? path.win32 : path.posix;
+  const pathEntries = String(env.PATH || env.Path || '').split(isWin ? ';' : ':').map(dir => dir.trim()).filter(Boolean);
+  const candidates = [];
+
+  if (isWin) {
+    const names = ['agy.cmd', 'agy.exe', 'agy.bat'];
+    if (userData) for (const n of names) candidates.push(p.join(userData, 'bin', n));
+    for (const root of [env.LOCALAPPDATA, env.ProgramFiles, env['ProgramFiles(x86)']].filter(Boolean)) {
+      for (const sub of [
+        ['Programs', 'Antigravity', 'bin'],
+        ['Programs', 'Antigravity', 'resources', 'app', 'bin'],
+        ['Antigravity', 'bin'],
+        ['Antigravity', 'resources', 'app', 'bin'],
+      ]) {
+        for (const n of names) candidates.push(p.join(root, ...sub, n));
+      }
+    }
+    if (home) for (const n of names) candidates.push(p.join(home, '.local', 'bin', n));
+    for (const dir of pathEntries) for (const n of names) candidates.push(p.join(dir, n));
+  } else {
+    if (userData) candidates.push(p.join(userData, 'bin', 'agy'));
+    if (home) candidates.push(p.join(home, '.local/bin/agy'));
+    candidates.push('/opt/homebrew/bin/agy', '/usr/local/bin/agy');
+    for (const dir of pathEntries) candidates.push(p.join(dir, 'agy'));
+  }
+
+  const binary = candidates.find(exists);
+  if (!binary) return null;
+  if (isWin && /\.(?:cmd|bat)$/i.test(binary)) {
+    return {
+      file: env.ComSpec || 'cmd.exe',
+      args: ['/d', '/s', '/c', `"${binary}" usage --json`],
+      options: { cwd: p.dirname(binary), windowsVerbatimArguments: true, windowsHide: true },
+    };
+  }
+  return {
+    file: binary,
+    args: ['usage', '--json'],
+    options: { cwd: p.dirname(binary), windowsHide: true },
+  };
+}
+
+async function readAntigravityLimits(userData, runtimeOptions) {
+  const resolved = resolveAntigravityCommand(userData, runtimeOptions);
+  if (!resolved) throw new Error('请安装支持 agy usage 的 Antigravity CLI。');
   let payload;
   try {
-    const { stdout } = await run(binary, ['usage', '--json'], {
-      cwd: path.dirname(binary), timeout: 25000, maxBuffer: 1024 * 1024,
+    const { stdout } = await run(resolved.file, resolved.args, {
+      ...resolved.options, timeout: 25000, maxBuffer: 1024 * 1024,
     });
     payload = JSON.parse(stdout);
   } catch (error) {
@@ -60,4 +108,4 @@ async function readAntigravityLimits(userData) {
   return parseAntigravityUsage(payload);
 }
 
-module.exports = { parseAntigravityUsage, readAntigravityLimits };
+module.exports = { parseAntigravityUsage, resolveAntigravityCommand, readAntigravityLimits };

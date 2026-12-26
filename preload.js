@@ -3,6 +3,7 @@
 const { contextBridge, ipcRenderer } = require('electron');
 
 contextBridge.exposeInMainWorld('netlifyWidget', {
+  platform: process.platform,
   hasBalanceKey: () => ipcRenderer.invoke('deepseek-key:has'),
   saveBalanceKey: (key) => ipcRenderer.invoke('deepseek-key:save', key),
   removeBalanceKey: () => ipcRenderer.invoke('deepseek-key:remove'),

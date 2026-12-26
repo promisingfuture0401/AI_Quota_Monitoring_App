@@ -2,14 +2,61 @@
 
 const { spawn } = require('node:child_process');
 const { existsSync } = require('node:fs');
-const { tmpdir } = require('node:os');
+const { homedir, tmpdir } = require('node:os');
+const path = require('node:path');
 
-const executables = [
-  '/Applications/ChatGPT.app/Contents/Resources/codex-cli/bin/codex',
-  '/Applications/Codex.app/Contents/Resources/codex',
-  '/opt/homebrew/bin/codex',
-  '/usr/local/bin/codex',
-];
+function resolveCodexCommand({
+  platform = process.platform,
+  env = process.env,
+  home = homedir(),
+  exists = existsSync,
+} = {}) {
+  const isWin = platform === 'win32';
+  const p = isWin ? path.win32 : path.posix;
+  const pathEntries = String(env.PATH || env.Path || '').split(isWin ? ';' : ':').map(dir => dir.trim()).filter(Boolean);
+  const candidates = [];
+
+  if (isWin) {
+    if (env.LOCALAPPDATA) {
+      candidates.push(
+        p.join(env.LOCALAPPDATA, 'Programs', 'codex', 'codex.exe'),
+        p.join(env.LOCALAPPDATA, 'Programs', 'ChatGPT', 'resources', 'codex-cli', 'bin', 'codex.exe'),
+      );
+    }
+    if (env.APPDATA) {
+      candidates.push(p.join(env.APPDATA, 'npm', 'codex.cmd'), p.join(env.APPDATA, 'npm', 'codex.exe'));
+    }
+    if (home) {
+      candidates.push(p.join(home, '.local', 'bin', 'codex.exe'), p.join(home, '.local', 'bin', 'codex.cmd'));
+    }
+    for (const dir of pathEntries) {
+      for (const name of ['codex.exe', 'codex.cmd', 'codex.bat']) candidates.push(p.join(dir, name));
+    }
+  } else {
+    candidates.push(
+      '/Applications/ChatGPT.app/Contents/Resources/codex-cli/bin/codex',
+      '/Applications/Codex.app/Contents/Resources/codex',
+      '/opt/homebrew/bin/codex',
+      '/usr/local/bin/codex',
+    );
+    if (home) candidates.push(p.join(home, '.local/bin/codex'));
+    for (const dir of pathEntries) candidates.push(p.join(dir, 'codex'));
+  }
+
+  const binary = candidates.find(exists);
+  if (isWin && binary && /\.(?:cmd|bat)$/i.test(binary)) {
+    return {
+      file: env.ComSpec || 'cmd.exe',
+      args: ['/d', '/s', '/c', `"${binary}" app-server --listen stdio://`],
+      options: { windowsVerbatimArguments: true, windowsHide: true },
+    };
+  }
+  return {
+    file: binary || (isWin ? 'codex.exe' : 'codex'),
+    args: ['app-server', '--listen', 'stdio://'],
+    options: { windowsHide: true },
+  };
+}
 
 function formatReset(seconds) {
   if (!Number.isSafeInteger(seconds) || seconds <= 0) return null;
@@ -56,11 +103,13 @@ function rpcError(error) {
   return unavailable;
 }
 
-function readOnce(timeoutMs) {
-  const binary = executables.find(existsSync) || 'codex';
+function readOnce(timeoutMs, runtimeOptions) {
+  const resolved = resolveCodexCommand(runtimeOptions);
   return new Promise((resolve, reject) => {
-    const child = spawn(binary, ['app-server', '--listen', 'stdio://'], {
-      cwd: tmpdir(), stdio: ['pipe', 'pipe', 'ignore'],
+    const child = spawn(resolved.file, resolved.args, {
+      ...resolved.options,
+      cwd: tmpdir(),
+      stdio: ['pipe', 'pipe', 'ignore'],
     });
     let finished = false;
     let initialized = false;
@@ -111,26 +160,26 @@ function readOnce(timeoutMs) {
           } else if (reply.id === 2 && initialized) {
             finish(null, parseCodexLimits(reply.result));
           }
-        } catch (error) {
+        } catch {
           finish(new Error('无法读取 Codex 额度响应。'));
         }
       }
     });
     child.once('spawn', () => send({ id: 1, method: 'initialize', params: {
-      clientInfo: { name: 'quota_monitor', title: 'AI 额度监控', version: '2.3.2' },
+      clientInfo: { name: 'quota_monitor', title: 'AI 额度监控', version: '2.7.0' },
     } }));
   });
 }
 
-async function readCodexLimits() {
+async function readCodexLimits(runtimeOptions) {
   const deadline = Date.now() + 15000;
   try {
-    return await readOnce(15000);
+    return await readOnce(15000, runtimeOptions);
   } catch (error) {
     if (!error.retryable || deadline - Date.now() < 2000) throw error;
     await new Promise(resolve => setTimeout(resolve, 700));
-    return readOnce(Math.max(1, deadline - Date.now()));
+    return readOnce(Math.max(1, deadline - Date.now()), runtimeOptions);
   }
 }
 
-module.exports = { parseCodexLimits, readCodexLimits };
+module.exports = { parseCodexLimits, resolveCodexCommand, readCodexLimits };

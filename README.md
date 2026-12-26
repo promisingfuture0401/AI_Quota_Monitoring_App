@@ -1,11 +1,19 @@
-# AI 额度监控 2.6.1
+# AI 额度监控 2.7.0
 
-适用于 Apple Silicon Mac 的五平台桌面悬浮工具，同时显示：
+支持 **macOS（Apple Silicon & Intel）** 与 **Windows 10 / 11（64 位）** 的五平台桌面悬浮工具，同时显示：
 
 - **Netlify**：剩余 credits、已用量、账期总额度和套餐。
 - **ChatGPT Codex**：5 小时和每周额度各自的剩余比例及重置时间。
 - **豆包**显示可用额度合计，用圆环分别展示套餐和赠送额度的剩余比例，并列出剩余量、总量及各自的到期时间。已用完的旧套餐不计入当前套餐比例。
 - **DeepSeek Harness** 并排显示余额和今天消费，下方以小字显示累计消费，并列出按北京时间划分的模型调用高峰和空闲时段。[DeepSeek 官方计费说明](https://api-docs.deepseek.com/zh-cn/quick_start/pricing/)
+- **Google Antigravity**：通过官方 `agy usage --json` 查询各模型组的 5 小时与每周剩余比例及重置时间。
+
+## 2.7 版跨平台更新（Windows + macOS 双端支持）
+
+- **新增 Windows 10 / 11 支持**：提供 Windows 安装向导版（`Setup.exe`）与单文件免安装便携版（`Portable.exe`）。
+- **新增 Intel Mac（x64）支持**：macOS 同时提供 Apple Silicon（`arm64`）与 Intel（`x64`）安装包。
+- **跨平台 CLI 自动发现**：在 Windows 与 macOS 下自动识别 `agy`（`.exe` / `.cmd`）与 `codex`（`.exe` / `.cmd`）本机命令行接口，并适配 Windows 系统托盘、通知中心与窗口控制。
+- **GitHub Actions 自动双端构建**：每次发布新版本标签时，云端自动编译并上传 Windows 与 macOS 全套安装包。
 
 ## 2.6 版更新
 
@@ -31,7 +39,10 @@
 
 ## 安装
 
-将构建好的 **AI 额度监控.app** 拖入“应用程序”文件夹，然后启动应用。本地构建使用临时签名。
+- **Windows 10 / 11**：
+  - **安装版（`Setup.exe`）**：双击运行安装向导，可自选安装目录并创建桌面/开始菜单快捷方式。
+  - **免安装便携版（`Portable.exe`）**：下载后直接双击即可运行，无需安装。
+- **macOS（Apple Silicon `arm64` / Intel `x64`）**：下载对应架构的 `.dmg` 镜像，将 **AI 额度监控.app** 拖入“应用程序”文件夹后启动（本地/开源未公证构建首次打开如遇系统拦截，可在“系统设置 → 隐私与安全性”中点击“仍要打开”）。
 
 ## 混合同步模式
 
@@ -84,12 +95,12 @@ npm start
 npm run demo
 ```
 
-测试、编译本机辅助同步组件并打包：
+测试与按平台打包：
 
 ```bash
 npm test
-npm run build:native
-npm run dist
+npm run dist:mac   # macOS (.dmg + .zip)
+npm run dist:win   # Windows (NSIS Setup .exe + Portable .exe)
 ```
 
-技术栈：Electron、HTML、CSS、JavaScript，以及用于 macOS 辅助功能读取的 Swift 原生组件。安装包仅包含 macOS arm64 版本。
+技术栈：Electron、HTML、CSS、JavaScript，以及用于 macOS 桌面窗口辅助功能读取的 Swift 原生组件。支持 Windows x64 与 macOS arm64 / x64。

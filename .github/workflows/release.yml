@@ -1,0 +1,152 @@
+name: Build and Release (macOS & Windows)
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag to publish (e.g. v2.7.0)'
+        required: true
+        default: 'v2.7.0'
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows:
+    name: Build Windows (x64 Setup & Portable)
+    runs-on: windows-latest
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Install dependencies
+        shell: pwsh
+        run: |
+          node -e "const fs = require('fs'); fs.writeFileSync('package-lock.json', fs.readFileSync('package-lock.json', 'utf8').replaceAll('https://registry.npmmirror.com/', 'https://registry.npmjs.org/'));"
+          npm ci
+
+      - name: Run unit tests on Windows
+        run: npm test
+
+      - name: Package Windows NSIS & Portable executables
+        run: npx electron-builder --win nsis portable --x64 --publish never
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+
+      - name: Upload Windows installer artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-installers
+          if-no-files-found: error
+          path: |
+            dist/AI-Quota-Monitoring-*-Windows-*-Setup.exe
+            dist/AI-Quota-Monitoring-*-Windows-*-Portable.exe
+
+  build-macos:
+    name: Build macOS (Apple Silicon & Intel)
+    runs-on: macos-latest
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Install dependencies
+        run: |
+          node -e "const fs = require('fs'); fs.writeFileSync('package-lock.json', fs.readFileSync('package-lock.json', 'utf8').replaceAll('https://registry.npmmirror.com/', 'https://registry.npmjs.org/'));"
+          npm ci
+
+      - name: Build native Swift helper and run unit tests
+        run: |
+          npm run build:native
+          npm test
+
+      - name: Package macOS DMG & ZIP installers
+        run: npx electron-builder --mac dmg zip --arm64 --x64 --publish never
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+
+      - name: Upload macOS installer artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: macos-installers
+          if-no-files-found: error
+          path: |
+            dist/AI-Quota-Monitoring-*-macOS-*.dmg
+            dist/AI-Quota-Monitoring-*-macOS-*.zip
+
+  publish-release:
+    name: Publish GitHub Release
+    needs:
+      - build-windows
+      - build-macos
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Download build artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+
+      - name: Create or update GitHub Release with Windows & macOS assets
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          INPUT_TAG: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          TAG="${INPUT_TAG:-${GITHUB_REF_NAME}}"
+          VERSION="${TAG#v}"
+
+          WIN_SETUP="artifacts/windows-installers/AI-Quota-Monitoring-${VERSION}-Windows-x64-Setup.exe"
+          WIN_PORTABLE="artifacts/windows-installers/AI-Quota-Monitoring-${VERSION}-Windows-x64-Portable.exe"
+          MAC_ARM_DMG="artifacts/macos-installers/AI-Quota-Monitoring-${VERSION}-macOS-arm64.dmg"
+          MAC_X64_DMG="artifacts/macos-installers/AI-Quota-Monitoring-${VERSION}-macOS-x64.dmg"
+          MAC_ARM_ZIP="artifacts/macos-installers/AI-Quota-Monitoring-${VERSION}-macOS-arm64.zip"
+          MAC_X64_ZIP="artifacts/macos-installers/AI-Quota-Monitoring-${VERSION}-macOS-x64.zip"
+
+          NOTES=$(cat <<EOF
+          ## AI 额度监控 ${TAG}（Windows + macOS 双端跨平台版）
+
+          支持 **Windows 10 / 11（64 位）** 与 **macOS（Apple Silicon M 系列 & Intel 芯片）** 的五平台 AI 额度桌面监控悬浮工具：
+          - **Netlify**：剩余 credits、已用量、账期总额度与套餐
+          - **ChatGPT Codex**：5 小时与每周额度剩余比例及重置时间
+          - **豆包**：套餐与赠送额度双圆环展示、剩余明细与到期时间
+          - **DeepSeek Harness**：账户余额、今日消费、累计消费及北京时间高峰/空闲计费时段
+          - **Google Antigravity**：通过官方 \`agy usage --json\` 按模型组显示 5 小时与每周剩余比例及重置时间
+
+          ### 下载指南（请按你的电脑系统选择）
+          - **Windows 10 / 11 用户**：
+            - \`AI-Quota-Monitoring-${VERSION}-Windows-x64-Setup.exe\`：**标准安装版**（支持自选安装目录、自动创建桌面与开始菜单快捷方式）
+            - \`AI-Quota-Monitoring-${VERSION}-Windows-x64-Portable.exe\`：**免安装绿色便携版**（下载后直接双击即可运行）
+          - **macOS 用户**：
+            - \`AI-Quota-Monitoring-${VERSION}-macOS-arm64.dmg\`：**Apple Silicon（M1 / M2 / M3 / M4）** 安装镜像
+            - \`AI-Quota-Monitoring-${VERSION}-macOS-x64.dmg\`：**Intel 芯片 Mac** 安装镜像
+          EOF
+          )
+
+          if ! gh release view "$TAG" >/dev/null 2>&1; then
+            gh release create "$TAG" --title "AI 额度监控 ${TAG} (Windows & macOS)" --notes "$NOTES"
+          else
+            gh release edit "$TAG" --title "AI 额度监控 ${TAG} (Windows & macOS)" --notes "$NOTES"
+          fi
+
+          gh release upload "$TAG" --clobber \
+            "${WIN_SETUP}#Windows 安装版 (Win10/11 64位 Setup.exe)" \
+            "${WIN_PORTABLE}#Windows 免安装便携版 (Win10/11 64位 Portable.exe)" \
+            "${MAC_ARM_DMG}#macOS Apple Silicon 安装镜像 (M系列芯片 .dmg)" \
+            "${MAC_X64_DMG}#macOS Intel 安装镜像 (Intel芯片 .dmg)" \
+            "${MAC_ARM_ZIP}#macOS Apple Silicon 压缩包 (.zip)" \
+            "${MAC_X64_ZIP}#macOS Intel 压缩包 (.zip)"

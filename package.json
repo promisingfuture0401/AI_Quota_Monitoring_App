@@ -1,19 +1,21 @@
 {
   "name": "netlify-credits-widget",
-  "version": "2.6.1",
+  "version": "2.7.0",
   "private": true,
-  "description": "A macOS desktop widget for Netlify, Codex, Doubao, DeepSeek Harness and Antigravity quotas.",
+  "description": "A cross-platform desktop widget (macOS & Windows) for Netlify, Codex, Doubao, DeepSeek Harness and Antigravity quotas.",
   "main": "main.js",
   "author": "Huang Hao",
   "scripts": {
     "start": "electron .",
     "demo": "electron . --demo",
     "test": "node --test tests/*.test.js",
-    "build:native": "mkdir -p native && xcrun swiftc -O -framework AppKit -framework ApplicationServices native/local-app-sync.swift -o native/local-app-sync",
+    "build:native": "node scripts/build-native.js",
     "prepack": "npm run build:native && npm test",
     "predist": "npm run build:native && npm test",
-    "pack": "electron-builder --dir --arm64",
-    "dist": "electron-builder --mac dmg zip --arm64"
+    "pack": "electron-builder --dir",
+    "dist": "electron-builder --mac dmg zip --arm64",
+    "dist:mac": "electron-builder --mac dmg zip --arm64 --x64",
+    "dist:win": "electron-builder --win nsis portable --x64"
   },
   "devDependencies": {
     "electron": "^45.5.0",
@@ -39,29 +41,34 @@
       "doubao-details.js",
       "low-credit-alerts.js",
       "renderer/**/*",
-      "assets/icon.icns"
+      "assets/icon.icns",
+      "assets/icon.ico",
+      "assets/icon.png"
     ],
     "afterPack": "scripts/after-pack.js",
-    "extraResources": [
-      {
-        "from": "native/local-app-sync",
-        "to": "native/local-app-sync"
-      }
-    ],
     "mac": {
       "category": "public.app-category.utilities",
       "icon": "assets/icon.icns",
+      "artifactName": "AI-Quota-Monitoring-${version}-macOS-${arch}.${ext}",
+      "extraResources": [
+        {
+          "from": "native/local-app-sync",
+          "to": "native/local-app-sync"
+        }
+      ],
       "target": [
         {
           "target": "dmg",
           "arch": [
-            "arm64"
+            "arm64",
+            "x64"
           ]
         },
         {
           "target": "zip",
           "arch": [
-            "arm64"
+            "arm64",
+            "x64"
           ]
         }
       ],
@@ -77,6 +84,34 @@
         "width": 540,
         "height": 380
       }
+    },
+    "win": {
+      "icon": "assets/icon.ico",
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "portable",
+          "arch": [
+            "x64"
+          ]
+        }
+      ]
+    },
+    "nsis": {
+      "artifactName": "AI-Quota-Monitoring-${version}-Windows-${arch}-Setup.${ext}",
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "AI 额度监控"
+    },
+    "portable": {
+      "artifactName": "AI-Quota-Monitoring-${version}-Windows-${arch}-Portable.${ext}"
     },
     "asar": true
   }
