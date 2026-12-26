@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self'; script-src 'self'; img-src 'self' data:;" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>AI 额度监控</title>
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <main class="widget">
+      <header class="topbar">
+        <div class="brand">
+          <img class="brand-mark" src="icons/quota-monitor.png" width="34" height="34" alt="">
+          <div><strong>AI 额度监控</strong><span>QUOTA MONITOR</span></div>
+        </div>
+        <div class="actions">
+          <button class="icon-button" id="refreshButton" title="刷新全部平台" aria-label="刷新全部平台">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.34 5.66M20 4v7h-7" /></svg>
+          </button>
+          <button class="icon-button" id="settingsButton" title="设置" aria-label="设置">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7Z" /><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.88l.06.06-2.83 2.83-.06-.06A1.7 1.7 0 0 0 15 19.4a1.7 1.7 0 0 0-1 .6 1.7 1.7 0 0 0-.4 1.1V21h-4v-.09A1.7 1.7 0 0 0 8.6 19.4a1.7 1.7 0 0 0-1.88.34l-.06.06-2.83-2.83.06-.06A1.7 1.7 0 0 0 4.6 15a1.7 1.7 0 0 0-1.6-1H3v-4h.09A1.7 1.7 0 0 0 4.6 9a1.7 1.7 0 0 0-.34-1.88l-.06-.06 2.83-2.83.06.06A1.7 1.7 0 0 0 9 4.6a1.7 1.7 0 0 0 1-.6 1.7 1.7 0 0 0 .4-1.1V3h4v.09A1.7 1.7 0 0 0 15.4 4.6a1.7 1.7 0 0 0 1.88-.34l.06-.06 2.83 2.83-.06.06A1.7 1.7 0 0 0 19.4 9c.15.61.56 1.1 1.14 1.34.2.08.4.12.61.12H21v4h-.09A1.7 1.7 0 0 0 19.4 15Z" /></svg>
+          </button>
+          <div class="window-controls" id="windowControls" role="group" aria-label="窗口控制">
+            <button class="icon-button" id="minimizeButton" type="button" title="最小化窗口" aria-label="最小化窗口">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 15h14" /></svg>
+            </button>
+            <button class="icon-button" id="maximizeButton" type="button" title="最大化窗口" aria-label="最大化窗口">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="5" width="14" height="14" rx="2" /></svg>
+              <svg class="restore-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="8" width="12" height="12" rx="2" /><path d="M8 8V6a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-2" /></svg>
+            </button>
+          </div>
+        </div>
+      </header>
+
+      <section class="provider-grid" aria-label="平台额度总览">
+        <article class="provider-card" id="card-netlify">
+          <header class="provider-header"><picture class="provider-logo"><source media="(prefers-color-scheme: dark)" srcset="icons/netlify-dark.svg"><img src="icons/netlify-light.svg" alt=""></picture><div><strong>Netlify</strong><span id="status-netlify">等待同步</span></div><span class="quota-badge" id="quota-netlify" hidden></span><i id="dot-netlify" aria-hidden="true"></i></header>
+          <div class="primary-row">
+            <div class="primary-block">
+              <div class="primary"><strong id="primary-netlify">--</strong><span id="unit-netlify">credits</span></div>
+              <span class="primary-label" id="label-netlify">剩余额度</span>
+            </div>
+            <div class="ring-group" id="rings-netlify"></div>
+          </div>
+          <div class="details"><span id="detail1-netlify">尚未读取</span><span id="detail2-netlify">--</span></div>
+          <footer class="card-footer"><span id="updated-netlify">--</span><div class="card-actions"><button id="view-netlify" hidden>查看账单 ↗</button><button id="action-netlify">查看账单 ↗</button></div></footer>
+        </article>
+
+        <article class="provider-card" id="card-codex">
+          <header class="provider-header"><picture class="provider-logo"><source media="(prefers-color-scheme: dark)" srcset="icons/codex-dark.png"><img src="icons/codex-light.png" alt=""></picture><div><strong>Codex</strong><span id="status-codex">等待同步</span></div><span class="quota-badge" id="quota-codex" hidden></span><i id="dot-codex" aria-hidden="true"></i></header>
+          <div class="primary-row">
+            <div class="primary-block">
+              <div class="primary"><strong id="primary-codex">--</strong><span id="unit-codex">%</span></div>
+              <span class="primary-label" id="label-codex">每周额度剩余</span>
+            </div>
+            <div class="ring-group" id="rings-codex"></div>
+          </div>
+          <dl class="reset-times" aria-label="Codex 额度明细">
+            <dt>5 小时重置</dt><dd id="reset-codex-five-hour">--</dd>
+            <dt id="reset-codex-weekly-label">每周重置</dt><dd id="reset-codex-weekly">--</dd>
+          </dl>
+          <footer class="card-footer"><span id="updated-codex">--</span><div class="card-actions"><button id="view-codex" hidden>查看用量 ↗</button><button id="action-codex">查看用量 ↗</button></div></footer>
+        </article>
+
+        <article class="provider-card" id="card-doubao">
+          <header class="provider-header"><img class="provider-logo" src="icons/doubao.png" alt=""><div><strong>豆包</strong><span id="status-doubao">等待同步</span></div><span class="quota-badge" id="quota-doubao" hidden></span><i id="dot-doubao" aria-hidden="true"></i></header>
+          <div class="primary-row">
+            <div class="primary-block">
+              <div class="primary"><strong id="primary-doubao">--</strong><span id="unit-doubao"></span></div>
+              <span class="primary-label" id="label-doubao">可用额度</span>
+            </div>
+            <div class="ring-group" id="rings-doubao"></div>
+          </div>
+          <div class="details doubao-summary"><span id="detail1-doubao">尚未读取</span><span id="detail2-doubao"></span></div>
+          <dl class="reset-times doubao-quotas" aria-label="豆包额度明细"></dl>
+          <footer class="card-footer"><span id="updated-doubao">--</span><div class="card-actions"><button id="view-doubao" hidden>查看用量 ↗</button><button id="action-doubao">查看用量 ↗</button></div></footer>
+        </article>
+
+        <article class="provider-card" id="card-deepseek">
+          <header class="provider-header"><img class="provider-logo" src="icons/deepseek.png" alt=""><div><strong>DeepSeek Harness</strong><span id="status-deepseek">等待同步</span></div><span class="quota-badge" id="quota-deepseek" hidden></span><i id="dot-deepseek" aria-hidden="true"></i></header>
+          <div class="account-summary">
+            <dl class="account-amounts" aria-label="DeepSeek 账户金额">
+              <div><dt>余额<span class="amount-unit">（元）</span></dt><dd id="balance-deepseek">--</dd></div>
+              <div title="按北京时间统计今天的消费"><dt>今天消费<span class="amount-unit">（元）</span></dt><dd id="today-spent-deepseek">--</dd></div>
+            </dl>
+            <dl class="lifetime-spend"><dt>累计消费<span class="amount-unit">（元）</span></dt><dd id="spent-deepseek">--</dd></dl>
+          </div>
+          <!-- DeepSeek 模型计费时段见 https://api-docs.deepseek.com/zh-cn/quick_start/pricing/ -->
+          <button class="rate-summary" id="rateButton" aria-label="查看 DeepSeek 计费时段">
+            <span><strong id="rateName">模型计费时段</strong><span id="ratePrice"></span></span>
+            <span id="rateNext"></span>
+          </button>
+          <footer class="card-footer"><span id="updated-deepseek">--</span><div class="card-actions"><button id="view-deepseek" hidden>查看用量 ↗</button><button id="action-deepseek">查看用量 ↗</button></div></footer>
+        </article>
+        <article class="provider-card" id="card-antigravity">
+          <div class="agy-top">
+            <header class="provider-header">
+              <img class="provider-logo" src="icons/antigravity.png" alt="">
+              <div><strong>Antigravity</strong><span id="status-antigravity">等待同步</span></div>
+              <span class="quota-badge" id="quota-antigravity" hidden></span>
+              <i id="dot-antigravity" aria-hidden="true"></i>
+            </header>
+            <footer class="card-footer">
+              <span id="updated-antigravity">--</span>
+              <div class="card-actions"><button id="view-antigravity" hidden>打开应用 ↗</button><button id="action-antigravity">打开应用 ↗</button></div>
+            </footer>
+          </div>
+          <div id="agyGroups" aria-label="模型组剩余额度"></div>
+        </article>
+      </section>
+      <dialog id="ratePanel" class="overlay" aria-labelledby="rateTitle">
+        <header class="settings-header"><h2 id="rateTitle">模型计费时段</h2><form method="dialog"><button class="icon-button" aria-label="关闭时段">✕</button></form></header>
+        <p>按北京时间计算，空闲时段的模型单价为高峰时段的一半。</p>
+        <dl class="pricing-hours" aria-label="模型计费时段（北京时间）">
+            <dt>高峰时段 <span>周一至周五 · 北京时间</span></dt><dd>09:00–12:00、14:00–18:00</dd>
+            <dt>空闲时段 <span>周末及中国法定节假日全天</span></dt><dd>12:00–14:00、18:00–次日09:00</dd>
+          </dl>
+        <p>节假日按 2026、2027 年国务院公布的放假安排计算。</p>
+      </dialog>
+      <dialog id="grantPanel" class="overlay" aria-labelledby="grantTitle">
+        <header class="settings-header"><h2 id="grantTitle">豆包赠送明细</h2><form method="dialog"><button class="icon-button" aria-label="关闭赠送明细">✕</button></form></header>
+        <div id="grantList"></div>
+      </dialog>
+
+      <dialog id="statusPanel" class="overlay" aria-labelledby="statusTitle">
+        <header class="settings-header"><h2 id="statusTitle">同步与额度提醒</h2><form method="dialog"><button class="icon-button" aria-label="关闭提醒">✕</button></form></header>
+        <div id="statusSchedule"></div>
+        <div id="statusRows"></div>
+      </dialog>
+
+      <footer class="footer"><button id="statusButton" class="sync-state" aria-haspopup="dialog"><i id="globalDot"></i><span id="globalStatus">正在初始化</span></button><button class="footer-button" id="localSyncButton" title="手动读取本机 ChatGPT、豆包、DeepSeek Harness 或 Antigravity"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="12" rx="2" /><path d="M8 21h8" /></svg><span>从本机 App 同步</span></button></footer>
+
+      <section class="settings-panel hidden" id="settingsPanel" aria-label="偏好设置">
+        <header class="settings-header"><div><span class="eyebrow">PREFERENCES</span><h2>小组件设置</h2></div><div class="actions"><button class="icon-button" id="closeSettingsButton" title="关闭设置" aria-label="关闭设置">✕</button></div></header>
+        <label class="setting-row"><span><strong>自动刷新</strong><small>关闭后仅手动同步，数据不会定时更新</small></span><select id="refreshMinutes"><option value="0">关闭（仅手动）</option><option value="1">每 1 分钟</option><option value="5">每 5 分钟</option><option value="15">每 15 分钟</option><option value="30">每 30 分钟</option></select></label>
+        <label class="setting-row stack"><span><strong>Netlify 团队</strong><small>目标团队的 slug，用于账单页面地址</small></span><input type="text" id="netlifyTeamInput" class="text-input" spellcheck="false" /></label>
+        <label class="setting-row"><span><strong>窗口置顶</strong><small>显示在其他窗口上方</small></span><input type="checkbox" id="alwaysOnTop" class="switch" /></label>
+        <label class="setting-row"><span><strong>菜单栏精简模式</strong><small>点击菜单栏图标查看五个平台的额度，可隐藏主窗口</small></span><input type="checkbox" id="showTray" class="switch" /></label>
+        <label class="setting-row"><span><strong>开机启动</strong><small>登录 Mac 后自动运行</small></span><input type="checkbox" id="openAtLogin" class="switch" /></label>
+        <label class="setting-row"><span><strong>低额度提醒</strong><small>剩余比例达到或低于阈值时提醒，Codex、豆包和 Antigravity 各项额度分别判断</small></span><select id="lowCreditThreshold"><option value="5">≤ 5%</option><option value="10">≤ 10%</option><option value="20">≤ 20%</option><option value="25">≤ 25%</option></select></label>
+        <div class="setting-row stack">
+          <label for="deepseekKey"><strong>DeepSeek 备用余额接口</strong></label>
+          <small id="deepseekKeyStatus" aria-live="polite"></small>
+          <input type="password" class="text-input" id="deepseekKey" placeholder="输入 API 密钥" autocomplete="off" spellcheck="false">
+          <div><button class="secondary-button" id="saveDeepseekKey">验证并保存</button> <button class="secondary-button" id="removeDeepseekKey" hidden>移除密钥</button></div>
+        </div>
+        <div class="settings-actions"><button class="secondary-button" id="refreshAllButton">刷新全部</button><button class="secondary-button" id="hideButton">隐藏窗口</button></div>
+        <button class="danger-button" id="quitButton">退出应用</button>
+        <p class="privacy-note">各平台登录会话仅保存在本机应用中。应用只读取额度与用量，不会执行充值、购买或账户修改。</p>
+      </section>
+    </main>
+    <script src="quota-format.js"></script>
+    <script src="pricing.js"></script>
+    <script src="status.js"></script>
+    <script src="app.js"></script>
+    <script src="deepseek-key.js"></script>
+  </body>
+</html>
